@@ -1,0 +1,15 @@
+from pathlib import Path
+from xml.etree import ElementTree as ET
+ns='{http://schemas.android.com/apk/res/android}'
+root=ET.parse('app/src/main/AndroidManifest.xml').getroot()
+activities={a.get(ns+'name'):a for a in root.findall('./application/activity')}
+def is_filter(f, action, category, scheme=None, mime=None):
+    return any(a.get(ns+'name')==action for a in f.findall('action')) and any(c.get(ns+'name')==category for c in f.findall('category')) and (scheme is None or any(d.get(ns+'scheme')==scheme and d.get(ns+'mimeType')==mime for d in f.findall('data')))
+v=activities['.PhotoViewActivity']
+assert v.get(ns+'exported')=='true'
+for scheme in ('content','file'):
+    assert any(is_filter(f,'android.intent.action.VIEW','android.intent.category.DEFAULT',scheme,'image/*') for f in v.findall('intent-filter'))
+assert any(is_filter(f,'android.intent.action.MAIN','android.intent.category.APP_GALLERY') for f in activities['.MainActivity'].findall('intent-filter'))
+assert any(is_filter(f,'android.intent.action.VIEW','android.intent.category.DEFAULT','content','vnd.android.cursor.dir/image') for f in activities['.MainActivity'].findall('intent-filter'))
+assert not any(p.get(ns+'name')=='android.permission.INTERNET' for p in root.findall('uses-permission'))
+print('Gallery external image intent contract passed')

@@ -16,3 +16,8 @@ Permissions and on-device behaviour should be tested before relying on it.
 
 Builds and signed debug APK releases are produced on GitHub Actions for Obtainium.
 UI outlines are based on Lucide icons (license included).
+
+From 0.1.1, Gallery handles Android VIEW intents for local image files and
+content URIs and advertises the APP_GALLERY category. Other apps can open
+a photo directly in its own read-only viewer, which returns to the calling
+app via Back. Manufacturer-specific default gallery settings may differ.
