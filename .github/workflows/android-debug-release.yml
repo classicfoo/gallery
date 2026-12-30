@@ -66,8 +66,9 @@ jobs:
       - name: Verify gallery grouping and filtering
         run: |
           mkdir -p "$RUNNER_TEMP/gallery-tests"
-          javac -d "$RUNNER_TEMP/gallery-tests" app/src/main/java/com/classicfoo/gallery/GalleryLogic.java tests/GalleryLogicTest.java
+          javac -d "$RUNNER_TEMP/gallery-tests" app/src/main/java/com/classicfoo/gallery/GalleryLogic.java app/src/main/java/com/classicfoo/gallery/TrashRules.java tests/GalleryLogicTest.java tests/TrashRulesTest.java
           java -cp "$RUNNER_TEMP/gallery-tests" com.classicfoo.gallery.GalleryLogicTest
+          java -cp "$RUNNER_TEMP/gallery-tests" com.classicfoo.gallery.TrashRulesTest
           python3 tests/check_manifest.py
 
       - name: Build debug APK

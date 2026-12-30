@@ -21,3 +21,15 @@ From 0.1.1, Gallery handles Android VIEW intents for local image files and
 content URIs and advertises the APP_GALLERY category. Other apps can open
 a photo directly in its own read-only viewer, which returns to the calling
 app via Back. Manufacturer-specific default gallery settings may differ.
+
+Android 10 (including EMUI on the P30 Pro) uses a private, ten-day local
+recovery bin from v0.1.3. The original unredacted bytes are copied and hashed
+before requesting removal of a MediaStore item; cancellation or an uncertain
+result retains a copy if the original cannot be verified. Only confirmed
+removals are automatically expired, checked periodically by JobScheduler
+and when opening the app. No expiry of unfinished operations. Restoration
+writes and verifies an original byte-for-byte in MediaStore before removing
+the private copy. Android may require a confirmation per image. Original
+photo metadata permission is requested to prevent EXIF redaction. Uninstall
+or clearing app data removes the private recovery copies. Android 11+
+continues to use the system-managed trash with its own retention period.
