@@ -6,6 +6,7 @@
  <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>
  <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION"/>
  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+ <queries><package android:name="com.classicfoo.camera"/></queries>
  <application android:label="Gallery" android:icon="@drawable/ic_launcher" android:theme="@style/AppTheme" android:allowBackup="false" android:requestLegacyExternalStorage="true" android:supportsRtl="true">
   <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
@@ -28,6 +29,7 @@
     <data android:scheme="file" android:mimeType="image/*"/>
    </intent-filter>
   </activity>
+  <activity android:name=".CameraTrashActivity" android:exported="true" android:screenOrientation="portrait" android:excludeFromRecents="true"/>
   <service android:name=".TrashExpiryJob" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE"/>
  </application>
 </manifest>

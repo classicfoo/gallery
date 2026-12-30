@@ -17,3 +17,7 @@ assert len(write)==1 and write[0].get(ns+'maxSdkVersion')=='29'
 assert root.find('application').get(ns+'requestLegacyExternalStorage')=='true'
 assert not any(p.get(ns+'name')=='android.permission.MANAGE_EXTERNAL_STORAGE' for p in root.findall('uses-permission'))
 print('Gallery external image intent and legacy permission contract passed')
+bridge=activities['.CameraTrashActivity']
+assert bridge.get(ns+'exported')=='true' and not bridge.findall('intent-filter')
+assert any(p.get(ns+'name')=='com.classicfoo.camera' for p in root.findall('./queries/package'))
+print('Camera trash bridge explicit-only manifest passed')
