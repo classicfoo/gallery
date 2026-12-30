@@ -12,6 +12,14 @@ public class GalleryLogicTest {
   if(GalleryLogic.filtered(data,"cam",false,Set.of(),"",z,now).size()!=2)throw new AssertionError("album filter");
   if(GalleryLogic.filtered(data,"",true,Set.of("b"),"yesterday",z,now).size()!=1)throw new AssertionError("favourite + search");
   if(GalleryLogic.filtered(data,"",false,Set.of(),"IMG_002",z,now).size()!=1)throw new AssertionError("filename search");
+  List<GalleryLogic.Photo> order=List.of(a,b,c);
+  if(GalleryLogic.viewerIndexAfterRemoval(order,"a",Set.of("a"))!=0)throw new AssertionError("first -> next");
+  if(GalleryLogic.viewerIndexAfterRemoval(order,"b",Set.of("b"))!=1)throw new AssertionError("middle -> next");
+  if(GalleryLogic.viewerIndexAfterRemoval(order,"c",Set.of("c"))!=1)throw new AssertionError("last -> previous");
+  if(GalleryLogic.viewerIndexAfterRemoval(order,"c",Set.of("a","c"))!=0)throw new AssertionError("last -> surviving previous");
+  if(GalleryLogic.viewerIndexAfterRemoval(order,"c",Set.of("a"))!=1)throw new AssertionError("current survives");
+  if(GalleryLogic.viewerIndexAfterRemoval(order,"a",Set.of("a","b","c"))!=-1)throw new AssertionError("empty viewer");
+  if(GalleryLogic.viewerIndexAfterRemoval(order,"a",Set.of())!=0)throw new AssertionError("cancelled deletion");
   System.out.println("Gallery logic tests passed");
  }
 }

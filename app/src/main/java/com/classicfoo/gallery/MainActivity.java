@@ -29,6 +29,7 @@ public final class MainActivity extends Activity {
     static final int PERMISSION=101, TRASH=102, LEGACY_PERMISSION=103, LEGACY_DELETE=104, ONE_TAP_PERMISSION=105;
     final ArrayDeque<Photo> legacyQueue=new ArrayDeque<>();
     LocalTrash.Entry legacyPending;boolean legacyBusy;int legacyMoved;
+    final Set<String> legacyRemoved=new HashSet<>(), systemPending=new HashSet<>();boolean systemDeleting;
     final Handler main=new Handler(Looper.getMainLooper());
     final ExecutorService io=Executors.newSingleThreadExecutor();
     final ExecutorService viewerIO=Executors.newSingleThreadExecutor();
@@ -78,7 +79,7 @@ public final class MainActivity extends Activity {
                 if(ap!=null){photos=ap;deleted=tp!=null?tp:new ArrayList<>();loaded=true;}
                 loadError=error;
                 if(currentUri!=null){List<Photo> source=trashMode?deleted:photos;boolean exists=false;for(Photo p:source)if(p.uri.equals(currentUri)){exists=true;break;}
-                    if(!exists&&ap!=null){closeViewer();toast("Photo is no longer available");}
+                    if(!exists&&ap!=null&&!legacyBusy&&!systemPending.contains(currentUri)){closeViewer();toast("Photo is no longer available");}
                 }else if(adapter!=null){captureAnchor();updateRows(true);}
                 if(refreshAgain){refreshAgain=false;if(resumed)refresh();}
             });
@@ -133,7 +134,7 @@ public final class MainActivity extends Activity {
     void switchTab(String t){hideKeyboard();tab=t;trashMode=t.equals("trash");album="";albumName="";searching=false;query="";selected.clear();selecting=false;resetAnchor();gallery(false);if(trashMode)refresh();}
     void menu(){String[] items=access()==1?new String[]{dense?"Standard grid":"Compact grid","Recently deleted","Select photos","Manage photo access","Refresh","About"}:new String[]{dense?"Standard grid":"Compact grid","Recently deleted","Select photos","Manage photo access","Refresh","About"};
         if(Build.VERSION.SDK_INT==29){items=Arrays.copyOf(items,items.length+1);items[items.length-1]=oneTapReady()?"One-tap delete: enabled":"Enable one-tap deletion";}
-        new AlertDialog.Builder(this).setTitle("Gallery options").setItems(items,(d,idx)->{switch(idx){case 0:captureAnchor();dense=!dense;getPreferences(MODE_PRIVATE).edit().putBoolean("dense",dense).apply();gallery(true);break;case 1:switchTab("trash");break;case 2:if(tab.equals("albums")&&album.isEmpty()&&query.isEmpty())switchTab("photos");selecting=true;captureAnchor();gallery(true);break;case 3:if(Build.VERSION.SDK_INT>=34)askPermission();else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));break;case 4:refresh();break;case 6:enableOneTap();break;default:message("Gallery 0.1.6\nPhotos stay on your device. Favourites are saved in this app. On Android 10, Recently deleted stores verified originals privately for ten days. Uninstalling or clearing app data removes the bin. Android 11+ uses the system trash. Photo editing opens an installed editor. No videos or cloud-only photos in this version.");}}).show();}
+        new AlertDialog.Builder(this).setTitle("Gallery options").setItems(items,(d,idx)->{switch(idx){case 0:captureAnchor();dense=!dense;getPreferences(MODE_PRIVATE).edit().putBoolean("dense",dense).apply();gallery(true);break;case 1:switchTab("trash");break;case 2:if(tab.equals("albums")&&album.isEmpty()&&query.isEmpty())switchTab("photos");selecting=true;captureAnchor();gallery(true);break;case 3:if(Build.VERSION.SDK_INT>=34)askPermission();else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));break;case 4:refresh();break;case 6:enableOneTap();break;default:message("Gallery 0.1.7\nPhotos stay on your device. Favourites are saved in this app. On Android 10, Recently deleted stores verified originals privately for ten days. Uninstalling or clearing app data removes the bin. Android 11+ uses the system trash. Photo editing opens an installed editor. No videos or cloud-only photos in this version.");}}).show();}
     boolean oneTapReady(){
         return Build.VERSION.SDK_INT==29&&Environment.isExternalStorageLegacy()
                 &&checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)==PackageManager.PERMISSION_GRANTED
@@ -171,6 +172,15 @@ public final class MainActivity extends Activity {
     List<Photo> selectedPhotos(){List<Photo> a=new ArrayList<>();for(Photo p:shown)if(selected.contains(p.uri))a.add(p);if(a.isEmpty())toast("Select photos first");return a;}
     void toggleFav(List<Photo> items){if(items.isEmpty())return;boolean all=true;for(Photo p:items)if(!favourites.contains(p.uri)){all=false;break;}for(Photo p:items)if(all)favourites.remove(p.uri);else favourites.add(p.uri);getPreferences(MODE_PRIVATE).edit().putStringSet("favourites",new HashSet<>(favourites)).apply();}
     void closeViewer(){currentUri=null;viewerGeneration++;viewSet.clear();gallery(true);}
+    void afterConfirmedDelete(Set<String> removed){
+        if(removed.isEmpty())return;
+        photos=new ArrayList<>(photos);photos.removeIf(p->removed.contains(p.uri));
+        if(currentUri!=null&&!trashMode){
+            int next=GalleryLogic.viewerIndexAfterRemoval(viewSet,currentUri,removed);
+            viewSet.removeIf(p->removed.contains(p.uri));
+            if(next<0)closeViewer();else{currentIndex=next;showViewer();}
+        }else if(selecting)exitSelection();
+    }
     void back(){if(currentUri!=null){closeViewer();return;}if(selecting){exitSelection();return;}if(searching){hideKeyboard();searching=false;query="";resetAnchor();gallery(false);return;}if(!album.isEmpty()){album="";albumName="";resetAnchor();gallery(false);return;}if(trashMode||!tab.equals("photos")){switchTab("photos");return;}super.onBackPressed();}
     @Override public void onBackPressed(){back();}
 
@@ -259,11 +269,11 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Restore photos?").setMessage("Restore "+ps.size()+(ps.size()==1?" photo.":" photos.")).setNegativeButton("Cancel",null).setPositiveButton("Restore",(d,w)->requestSystemTrash(uris,false)).show();
     }
     void requestSystemTrash(ArrayList<Uri> uris,boolean trash){
-        try{PendingIntent pi=MediaStore.createTrashRequest(getContentResolver(),uris,trash);startIntentSenderForResult(pi.getIntentSender(),TRASH,null,0,0,0);}catch(Exception e){message("Android could not start this request. No confirmation was received.");}
+        try{if(!systemPending.isEmpty())return;systemDeleting=trash;for(Uri uri:uris)systemPending.add(uri.toString());PendingIntent pi=MediaStore.createTrashRequest(getContentResolver(),uris,trash);startIntentSenderForResult(pi.getIntentSender(),TRASH,null,0,0,0);}catch(Exception e){systemPending.clear();message("Android could not start this request. No confirmation was received.");}
     }
     void startLegacyTrash(List<Photo> ps){
         if(legacyBusy||ps.isEmpty())return;
-        legacyQueue.clear();legacyQueue.addAll(ps);legacyMoved=0;legacyBusy=true;
+        legacyQueue.clear();legacyQueue.addAll(ps);legacyRemoved.clear();legacyMoved=0;legacyBusy=true;
         if(checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION)!=PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{Manifest.permission.ACCESS_MEDIA_LOCATION},LEGACY_PERMISSION);
         }else legacyNext();
@@ -271,18 +281,18 @@ public final class MainActivity extends Activity {
     void legacyNext(){
         if(destroyed)return;Photo p=legacyQueue.pollFirst();
         if(p==null){legacyFinish(null);return;}
-        io.execute(()->{LocalTrash.Entry e=null;try{e=LocalTrash.stage(this,p);LocalTrash.deleteOriginal(this,e);main.post(()->{legacyMoved++;legacyPending=null;legacyNext();});}
+        io.execute(()->{LocalTrash.Entry e=null;try{e=LocalTrash.stage(this,p);LocalTrash.deleteOriginal(this,e);main.post(()->{legacyRemoved.add(p.uri);legacyMoved++;legacyPending=null;legacyNext();});}
             catch(RecoverableSecurityException ask){final LocalTrash.Entry stored=e;main.post(()->{if(destroyed)return;if(stored==null){legacyFinish("Couldn't prepare the recovery copy. No further photos were changed.");return;}legacyPending=stored;try{startIntentSenderForResult(ask.getUserAction().getActionIntent().getIntentSender(),LEGACY_DELETE,null,0,0,0);}catch(Exception err){io.execute(()->{LocalTrash.cancel(this,stored);main.post(()->legacyFinish("Android couldn't request approval. No further photos were changed."));});}});}
             catch(Exception err){final LocalTrash.Entry staged=e; if(staged!=null)LocalTrash.cancel(this,staged);main.post(()->legacyFinish("Could not safely move this photo. Any uncertain recovery copy remains in Recently deleted."));}
         });
     }
-    void legacyFinish(String error){if(destroyed)return;legacyQueue.clear();legacyPending=null;legacyBusy=false;cache.evictAll();if(legacyMoved>0){if(currentUri!=null)closeViewer();else if(selecting)exitSelection();}refresh();if(error!=null)message(error+(legacyMoved>0?" "+legacyMoved+" photo(s) moved successfully.":""));}
+    void legacyFinish(String error){if(destroyed)return;legacyQueue.clear();legacyPending=null;legacyBusy=false;cache.evictAll();if(legacyMoved>0)afterConfirmedDelete(legacyRemoved);legacyRemoved.clear();refresh();if(error!=null)message(error+(legacyMoved>0?" "+legacyMoved+" photo(s) moved successfully.":""));}
     void startLegacyRestore(List<Photo> ps){
         new AlertDialog.Builder(this).setTitle("Restore photos?").setMessage("Restore "+ps.size()+(ps.size()==1?" photo":" photos")+" to the original folder. Recovery copies are removed only after verification.").setNegativeButton("Cancel",null).setPositiveButton("Restore",(d,w)->{
             legacyBusy=true;io.execute(()->{int n=0;for(Photo p:ps)try{LocalTrash.restore(this,p);n++;}catch(Exception err){break;}final int restored=n;main.post(()->{if(destroyed)return;legacyBusy=false;cache.evictAll();if(currentUri!=null)closeViewer();else if(selecting)exitSelection();refresh();if(restored==ps.size())toast("Restored "+restored+" photo(s)");else message("Restored "+restored+" of "+ps.size()+". The remaining photos are kept in Recently deleted; check storage and photo location permission.");});});
         }).show();
     }
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);
-        if(request==LEGACY_DELETE){LocalTrash.Entry stored=legacyPending;legacyPending=null;if(stored==null){legacyBusy=false;refresh();return;}io.execute(()->{if(result!=RESULT_OK){LocalTrash.cancel(this,stored);main.post(()->legacyFinish(null));return;}try{LocalTrash.deleteOriginal(this,stored);main.post(()->{legacyMoved++;legacyNext();});}catch(Exception err){LocalTrash.cancel(this,stored);main.post(()->legacyFinish("Android did not confirm safe removal. Any uncertain recovery copy is retained."));}});return;}
-        if(request==TRASH&&result==RESULT_OK){cache.evictAll();if(currentUri!=null)closeViewer();else if(selecting)exitSelection();refresh();}}
+        if(request==LEGACY_DELETE){LocalTrash.Entry stored=legacyPending;legacyPending=null;if(stored==null){legacyBusy=false;refresh();return;}io.execute(()->{if(result!=RESULT_OK){LocalTrash.cancel(this,stored);main.post(()->legacyFinish(null));return;}try{LocalTrash.deleteOriginal(this,stored);main.post(()->{legacyRemoved.add(stored.original().toString());legacyMoved++;legacyNext();});}catch(Exception err){LocalTrash.cancel(this,stored);main.post(()->legacyFinish("Android did not confirm safe removal. Any uncertain recovery copy is retained."));}});return;}
+        if(request==TRASH){Set<String> confirmed=new HashSet<>(systemPending);systemPending.clear();if(result==RESULT_OK){cache.evictAll();if(systemDeleting)afterConfirmedDelete(confirmed);else if(currentUri!=null)closeViewer();else if(selecting)exitSelection();}refresh();}}
 }

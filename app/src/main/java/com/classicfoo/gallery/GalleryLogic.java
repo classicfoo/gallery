@@ -32,6 +32,17 @@ public final class GalleryLogic {
         for(Photo p:photos)out.computeIfAbsent(albums?p.albumKey:day(p,zone,now),k->new ArrayList<>()).add(p);
         return out;
     }
+    // Preserve the current photo if it survives; otherwise prefer the next
+    // surviving photo in viewing order, falling back to the previous one.
+    public static int viewerIndexAfterRemoval(List<Photo> ordered,String current,Set<String> removed){
+        int old=-1;for(int i=0;i<ordered.size();i++)if(ordered.get(i).uri.equals(current)){old=i;break;}
+        if(old<0)return -1;
+        int chosen=old;while(chosen<ordered.size()&&removed.contains(ordered.get(chosen).uri))chosen++;
+        if(chosen==ordered.size()){chosen=old-1;while(chosen>=0&&removed.contains(ordered.get(chosen).uri))chosen--;}
+        if(chosen<0)return -1;
+        int index=0;for(int i=0;i<chosen;i++)if(!removed.contains(ordered.get(i).uri))index++;
+        return index;
+    }
     public static List<Photo> sorted(List<Photo> photos){
         List<Photo> out=new ArrayList<>(photos);out.sort(Comparator.comparingLong((Photo p)->p.date).reversed().thenComparing(p->p.uri));return out;
     }
