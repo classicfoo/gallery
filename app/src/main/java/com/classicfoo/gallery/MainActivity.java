@@ -40,7 +40,8 @@ public final class MainActivity extends Activity {
     final Set<String> favourites=new HashSet<>(), selected=new LinkedHashSet<>();
     String tab="photos", album="", albumName="", query="";
     boolean trashMode,searching,selecting,dense,loading,loaded,resumed,observing,destroyed,requesting,refreshAgain;
-    int accessGeneration=0, lastAccess=-1, viewerGeneration=0, anchorPos=0,anchorTop=0;
+    int accessGeneration=0, lastAccess=-1, anchorPos=0,anchorTop=0;
+    volatile int viewerGeneration=0;
     String currentUri=null;
     int currentIndex=0;
     LinearLayout root,body,header,footer; TextView title,empty; ListView list; Rows adapter; EditText search;
@@ -236,7 +237,7 @@ public final class MainActivity extends Activity {
     void showViewer(){if(currentIndex<0||currentIndex>=viewSet.size()){closeViewer();return;}Photo p=viewSet.get(currentIndex);currentUri=p.uri;int generation=++viewerGeneration;base(true);adapter=null;list=null;
         LinearLayout h=row();pad(h,8,5);addIcon(h,icon(R.drawable.ic_back,"Back to gallery",WHITE,this::closeViewer));LinearLayout info=col();info.addView(text(GalleryLogic.day(p,ZoneId.systemDefault(),LocalDate.now()),16,WHITE,true));if(LocalTrash.isLocal(p))info.addView(text(LocalTrash.retention(this,p),12,0xffaaaaaa,false));addWeighted(h,info);addIcon(h,icon(R.drawable.ic_info,"Photo details",WHITE,()->details(p)));root.addView(h);
         FrameLayout stage=new FrameLayout(this);root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));ZoomPhoto v=new ZoomPhoto();stage.addView(v,new FrameLayout.LayoutParams(-1,-1));TextView status=text("Loading photo…",14,0xffaaaaaa,false);status.setGravity(Gravity.CENTER);stage.addView(status,new FrameLayout.LayoutParams(-1,-1));
-        viewerIO.execute(()->{Bitmap b=null;try{b=ImageDecoder.decodeBitmap(LocalTrash.source(this,p),(decoder,i,src)->{int w=i.getSize().getWidth(),hh=i.getSize().getHeight();float ratio=Math.min(1f,2560f/Math.max(w,hh));decoder.setTargetSize(Math.max(1,Math.round(w*ratio)),Math.max(1,Math.round(hh*ratio)));decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);});}catch(Exception|OutOfMemoryError ignored){}Bitmap result=b;main.post(()->{if(destroyed||generation!=viewerGeneration)return;if(result!=null){v.setImageBitmap(result);status.setVisibility(View.GONE);}else status.setText("Unable to open this photo");});});
+        viewerIO.execute(()->{if(generation!=viewerGeneration)return;Bitmap b=null;try{b=ImageDecoder.decodeBitmap(LocalTrash.source(this,p),(decoder,i,src)->{int w=i.getSize().getWidth(),hh=i.getSize().getHeight();float ratio=Math.min(1f,2560f/Math.max(w,hh));decoder.setTargetSize(Math.max(1,Math.round(w*ratio)),Math.max(1,Math.round(hh*ratio)));decoder.setAllocator(ImageDecoder.ALLOCATOR_DEFAULT);});}catch(Exception|OutOfMemoryError ignored){}Bitmap result=b;main.post(()->{if(destroyed||generation!=viewerGeneration)return;if(result!=null){v.setImageBitmap(result);status.setVisibility(View.GONE);}else status.setText("Unable to open this photo");});});
         LinearLayout tools=row();pad(tools,8,5);if(trashMode)tools.addView(darkTool(R.drawable.ic_restore,"Restore",()->trashRequest(List.of(p),false)),new LinearLayout.LayoutParams(0,dp(64),1));
         else{tools.addView(darkTool(R.drawable.ic_share,"Share",()->share(List.of(p))),new LinearLayout.LayoutParams(0,dp(64),1));
             tools.addView(darkTool(R.drawable.ic_edit,"Edit",()->edit(p)),new LinearLayout.LayoutParams(0,dp(64),1));
@@ -245,12 +246,9 @@ public final class MainActivity extends Activity {
     }
     View darkTool(int res,String label,Runnable run){LinearLayout c=col();c.setGravity(Gravity.CENTER);ImageView i=new ImageView(this);i.setImageResource(res);i.setImageTintList(ColorStateList.valueOf(WHITE));c.addView(i,new LinearLayout.LayoutParams(dp(26),dp(26)));TextView t=text(label,12,WHITE,false);t.setGravity(Gravity.CENTER);t.setPadding(0,dp(5),0,0);c.addView(t,new LinearLayout.LayoutParams(-1,-2));c.setContentDescription(label);c.setOnClickListener(v->run.run());return c;}
     void step(int delta){int next=currentIndex+delta;if(next<0||next>=viewSet.size())return;currentIndex=next;showViewer();}
-    final class ZoomPhoto extends ImageView{
-        final ScaleGestureDetector pinch;final GestureDetector doubleTap;float zoom=1,tx=0,ty=0,downX,downY,lastX,lastY;boolean multi;
-        ZoomPhoto(){super(MainActivity.this);setScaleType(ScaleType.FIT_CENTER);setContentDescription("Photo viewer. Swipe to change photos, pinch or double tap to zoom.");
-            pinch=new ScaleGestureDetector(MainActivity.this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){@Override public boolean onScale(ScaleGestureDetector d){setZoom(Math.max(1,Math.min(4,zoom*d.getScaleFactor())));return true;}});
-            doubleTap=new GestureDetector(MainActivity.this,new GestureDetector.SimpleOnGestureListener(){@Override public boolean onDown(android.view.MotionEvent e){return true;}@Override public boolean onDoubleTap(android.view.MotionEvent e){setZoom(zoom>1?1:2.5f);return true;}});
-        }
+    final class ZoomPhoto extends ZoomPhotoView{
+        ZoomPhoto(){super(MainActivity.this);setContentDescription("Photo viewer. Swipe to change photos, pinch or double tap to zoom.");}
+        @Override boolean onSwipe(int delta){step(delta);return true;}
         @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info){
             super.onInitializeAccessibilityNodeInfo(info);
             info.setScrollable(viewSet.size()>1);
@@ -262,10 +260,6 @@ public final class MainActivity extends Activity {
             if(action==AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD&&currentIndex>0){step(-1);return true;}
             return super.performAccessibilityAction(action,args);
         }
-        void setZoom(float z){zoom=z;if(z==1){tx=ty=0;}apply();}
-        void apply(){setScaleX(zoom);setScaleY(zoom);float mx=getWidth()*(zoom-1)/2f,my=getHeight()*(zoom-1)/2f;tx=Math.max(-mx,Math.min(mx,tx));ty=Math.max(-my,Math.min(my,ty));setTranslationX(tx);setTranslationY(ty);}
-        @Override public boolean onTouchEvent(android.view.MotionEvent e){pinch.onTouchEvent(e);doubleTap.onTouchEvent(e);switch(e.getActionMasked()){case MotionEvent.ACTION_DOWN:downX=lastX=e.getRawX();downY=lastY=e.getRawY();multi=false;return true;case MotionEvent.ACTION_POINTER_DOWN:multi=true;return true;case MotionEvent.ACTION_MOVE:if(e.getPointerCount()>1){multi=true;return true;}if(zoom>1&&!multi){tx+=e.getRawX()-lastX;ty+=e.getRawY()-lastY;apply();}lastX=e.getRawX();lastY=e.getRawY();return true;case MotionEvent.ACTION_UP:if(!multi&&zoom==1&&Math.abs(e.getRawX()-downX)>dp(55)&&Math.abs(e.getRawX()-downX)>Math.abs(e.getRawY()-downY)*1.5f)step(e.getRawX()<downX?1:-1);else performClick();return true;default:return true;}}
-        @Override public boolean performClick(){super.performClick();return true;}
     }
     void details(Photo p){String date=p.date>0?DateTimeFormatter.ofPattern("d MMM uuuu, h:mm a").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(p.date)):"Unknown";String size=p.size>=1024*1024?String.format(Locale.getDefault(),"%.1f MB",p.size/1048576.0):String.format(Locale.getDefault(),"%.0f KB",p.size/1024.0);
         new AlertDialog.Builder(this).setTitle("Photo details").setMessage("Filename\n"+p.name+"\n\nDate\n"+date+"\n\nDimensions\n"+p.width+" × "+p.height+" px\n\nSize\n"+size+"\n\nType\n"+p.mime+"\n\nFolder\n"+p.path).setPositiveButton("Done",null).show();}

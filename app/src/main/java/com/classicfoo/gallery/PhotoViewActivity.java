@@ -28,7 +28,7 @@ public final class PhotoViewActivity extends Activity {
         TextView title=new TextView(this);title.setText("Photo");title.setTextColor(FG);title.setTextSize(18);bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         ImageButton library=new ImageButton(this);library.setImageResource(R.drawable.ic_grid);library.setImageTintList(ColorStateList.valueOf(FG));library.setBackgroundColor(Color.TRANSPARENT);library.setContentDescription("Open gallery");library.setOnClickListener(v->startActivity(new Intent(this,MainActivity.class)));bar.addView(library,new LinearLayout.LayoutParams(dp(48),dp(48)));
         root.addView(bar);
-        FrameLayout stage=new FrameLayout(this);root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));ZoomImage image=new ZoomImage();stage.addView(image,new FrameLayout.LayoutParams(-1,-1));
+        FrameLayout stage=new FrameLayout(this);root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));ZoomPhotoView image=new ZoomPhotoView(this);stage.addView(image,new FrameLayout.LayoutParams(-1,-1));
         TextView status=new TextView(this);status.setGravity(Gravity.CENTER);status.setText("Loading photo…");status.setTextColor(0xffaaaaaa);status.setTextSize(15);stage.addView(status,new FrameLayout.LayoutParams(-1,-1));
         setContentView(root);root.requestApplyInsets();
         Intent intent=getIntent();Uri uri=intent.getData();String type=intent.getType();
@@ -43,26 +43,10 @@ public final class PhotoViewActivity extends Activity {
                     if(!path.startsWith("/storage/")||path.contains("/Android/data/")||path.contains("/Android/obb/")||!f.isFile())throw new SecurityException("Not a shared image");
                     source=ImageDecoder.createSource(f);
                 }else throw new SecurityException("Only local images supported");
-                bitmap=ImageDecoder.decodeBitmap(source,(d,i,s)->{int w=i.getSize().getWidth(),h=i.getSize().getHeight();float scale=Math.min(1f,2560f/Math.max(w,h));d.setTargetSize(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);});
+                bitmap=ImageDecoder.decodeBitmap(source,(d,i,s)->{int w=i.getSize().getWidth(),h=i.getSize().getHeight();float scale=Math.min(1f,2560f/Math.max(w,h));d.setTargetSize(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));d.setAllocator(ImageDecoder.ALLOCATOR_DEFAULT);});
             }catch(Exception|OutOfMemoryError ignored){}
             final Bitmap result=bitmap;main.post(()->{if(destroyed)return;if(result==null)status.setText("Unable to open this image");else{image.setImageBitmap(result);status.setVisibility(View.GONE);}});
         });
     }
     @Override protected void onDestroy(){destroyed=true;main.removeCallbacksAndMessages(null);io.shutdownNow();super.onDestroy();}
-    private final class ZoomImage extends ImageView{
-        float zoom=1,x=0,y=0,lastX,lastY; boolean multi;
-        final ScaleGestureDetector pinch;final GestureDetector doubleTap;
-        ZoomImage(){super(PhotoViewActivity.this);setScaleType(ScaleType.FIT_CENTER);setContentDescription("Photo. Pinch or double tap to zoom.");
-            pinch=new ScaleGestureDetector(PhotoViewActivity.this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){@Override public boolean onScale(ScaleGestureDetector d){zoom=Math.max(1,Math.min(4,zoom*d.getScaleFactor()));apply();return true;}});
-            doubleTap=new GestureDetector(PhotoViewActivity.this,new GestureDetector.SimpleOnGestureListener(){@Override public boolean onDown(MotionEvent e){return true;}@Override public boolean onDoubleTap(MotionEvent e){zoom=zoom>1?1:2.5f;apply();return true;}});
-        }
-        private void apply(){float mx=getWidth()*(zoom-1)/2f,my=getHeight()*(zoom-1)/2f;x=Math.max(-mx,Math.min(mx,x));y=Math.max(-my,Math.min(my,y));setScaleX(zoom);setScaleY(zoom);setTranslationX(x);setTranslationY(y);}
-        @Override public boolean onTouchEvent(MotionEvent e){pinch.onTouchEvent(e);doubleTap.onTouchEvent(e);switch(e.getActionMasked()){
-            case MotionEvent.ACTION_DOWN:multi=false;lastX=e.getRawX();lastY=e.getRawY();return true;
-            case MotionEvent.ACTION_POINTER_DOWN:multi=true;return true;
-            case MotionEvent.ACTION_MOVE:if(e.getPointerCount()>1){multi=true;return true;}if(zoom>1&&!multi){x+=e.getRawX()-lastX;y+=e.getRawY()-lastY;apply();}lastX=e.getRawX();lastY=e.getRawY();return true;
-            case MotionEvent.ACTION_UP:performClick();return true;default:return true;
-        }}
-        @Override public boolean performClick(){super.performClick();return true;}
-    }
 }

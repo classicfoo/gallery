@@ -41,3 +41,7 @@ unchanged. The user approves the permission using Android's dialog; if the
 device does not grant legacy access, its per-file authorization is still
 required. No all-files special permission, target SDK downgrade, or root.
 The same verified ten-day recovery bin is used in either mode.
+
+0.1.12 uses a fixed-touch-coordinate photo viewport, focal-point anchored
+pinch zoom, GPU-friendly bitmap rendering and frame-synchronised drawing.
+Double-tap and fit-scale swipe navigation are retained.
