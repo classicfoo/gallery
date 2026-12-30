@@ -16,6 +16,7 @@ import android.provider.MediaStore;
 import android.text.*;
 import android.util.LruCache;
 import android.view.*;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 import java.time.*;
@@ -236,7 +237,6 @@ public final class MainActivity extends Activity {
         LinearLayout h=row();pad(h,8,5);addIcon(h,icon(R.drawable.ic_back,"Back to gallery",WHITE,this::closeViewer));LinearLayout info=col();info.addView(text(GalleryLogic.day(p,ZoneId.systemDefault(),LocalDate.now()),16,WHITE,true));info.addView(text(LocalTrash.isLocal(p)?LocalTrash.retention(this,p):(p.date>0?DateTimeFormatter.ofPattern("h:mm a").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(p.date))+" · ":"")+p.album,12,0xffaaaaaa,false));addWeighted(h,info);addIcon(h,icon(R.drawable.ic_info,"Photo details",WHITE,()->details(p)));root.addView(h);
         FrameLayout stage=new FrameLayout(this);root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));ZoomPhoto v=new ZoomPhoto();stage.addView(v,new FrameLayout.LayoutParams(-1,-1));TextView status=text("Loading photo…",14,0xffaaaaaa,false);status.setGravity(Gravity.CENTER);stage.addView(status,new FrameLayout.LayoutParams(-1,-1));
         viewerIO.execute(()->{Bitmap b=null;try{b=ImageDecoder.decodeBitmap(LocalTrash.source(this,p),(decoder,i,src)->{int w=i.getSize().getWidth(),hh=i.getSize().getHeight();float ratio=Math.min(1f,2560f/Math.max(w,hh));decoder.setTargetSize(Math.max(1,Math.round(w*ratio)),Math.max(1,Math.round(hh*ratio)));decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);});}catch(Exception|OutOfMemoryError ignored){}Bitmap result=b;main.post(()->{if(destroyed||generation!=viewerGeneration)return;if(result!=null){v.setImageBitmap(result);status.setVisibility(View.GONE);}else status.setText("Unable to open this photo");});});
-        LinearLayout counter=row();addIcon(counter,icon(R.drawable.ic_left,"Previous photo",WHITE,()->step(-1)));TextView count=text((currentIndex+1)+" / "+viewSet.size(),12,0xffaaaaaa,false);count.setGravity(Gravity.CENTER);addWeighted(counter,count);addIcon(counter,icon(R.drawable.ic_right,"Next photo",WHITE,()->step(1)));root.addView(counter);
         LinearLayout tools=row();pad(tools,8,5);if(trashMode)tools.addView(darkTool(R.drawable.ic_restore,"Restore",()->trashRequest(List.of(p),false)),new LinearLayout.LayoutParams(0,dp(64),1));
         else{tools.addView(darkTool(R.drawable.ic_share,"Share",()->share(List.of(p))),new LinearLayout.LayoutParams(0,dp(64),1));
             tools.addView(darkTool(R.drawable.ic_edit,"Edit",()->edit(p)),new LinearLayout.LayoutParams(0,dp(64),1));
@@ -250,6 +250,17 @@ public final class MainActivity extends Activity {
         ZoomPhoto(){super(MainActivity.this);setScaleType(ScaleType.FIT_CENTER);setContentDescription("Photo viewer. Swipe to change photos, pinch or double tap to zoom.");
             pinch=new ScaleGestureDetector(MainActivity.this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){@Override public boolean onScale(ScaleGestureDetector d){setZoom(Math.max(1,Math.min(4,zoom*d.getScaleFactor())));return true;}});
             doubleTap=new GestureDetector(MainActivity.this,new GestureDetector.SimpleOnGestureListener(){@Override public boolean onDown(android.view.MotionEvent e){return true;}@Override public boolean onDoubleTap(android.view.MotionEvent e){setZoom(zoom>1?1:2.5f);return true;}});
+        }
+        @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info){
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setScrollable(viewSet.size()>1);
+            if(currentIndex>0)info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
+            if(currentIndex>=0&&currentIndex<viewSet.size()-1)info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
+        }
+        @Override public boolean performAccessibilityAction(int action,Bundle args){
+            if(action==AccessibilityNodeInfo.ACTION_SCROLL_FORWARD&&currentIndex>=0&&currentIndex<viewSet.size()-1){step(1);return true;}
+            if(action==AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD&&currentIndex>0){step(-1);return true;}
+            return super.performAccessibilityAction(action,args);
         }
         void setZoom(float z){zoom=z;if(z==1){tx=ty=0;}apply();}
         void apply(){setScaleX(zoom);setScaleY(zoom);float mx=getWidth()*(zoom-1)/2f,my=getHeight()*(zoom-1)/2f;tx=Math.max(-mx,Math.min(mx,tx));ty=Math.max(-my,Math.min(my,ty));setTranslationX(tx);setTranslationY(ty);}
