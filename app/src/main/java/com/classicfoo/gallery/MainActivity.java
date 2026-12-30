@@ -26,7 +26,7 @@ import com.classicfoo.gallery.GalleryLogic.Photo;
 
 public final class MainActivity extends Activity {
     static final int WHITE=0xffffffff, INK=0xff171717, MUTED=0xff777777, LINE=0xffe5e5e5, GREY=0xffededed, DARK=0xff101010;
-    static final int PERMISSION=101, TRASH=102, LEGACY_PERMISSION=103, LEGACY_DELETE=104;
+    static final int PERMISSION=101, TRASH=102, LEGACY_PERMISSION=103, LEGACY_DELETE=104, ONE_TAP_PERMISSION=105;
     final ArrayDeque<Photo> legacyQueue=new ArrayDeque<>();
     LocalTrash.Entry legacyPending;boolean legacyBusy;int legacyMoved;
     final Handler main=new Handler(Looper.getMainLooper());
@@ -66,7 +66,7 @@ public final class MainActivity extends Activity {
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);if(currentUri!=null)showViewer();else if(access()>0){captureAnchor();gallery(true);}else permissionPage();}
     void clearVisible(){accessGeneration++;photos=new ArrayList<>();deleted=new ArrayList<>();viewSet.clear();shown.clear();currentUri=null;viewerGeneration++;cache.evictAll();loaded=false;selected.clear();selecting=false;resetAnchor();}
     void askPermission(){requesting=true;if(Build.VERSION.SDK_INT>=34)requestPermissions(new String[]{Manifest.permission.READ_MEDIA_IMAGES,Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED},PERMISSION);else if(Build.VERSION.SDK_INT>=33)requestPermissions(new String[]{Manifest.permission.READ_MEDIA_IMAGES},PERMISSION);else requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},PERMISSION);}
-    @Override public void onRequestPermissionsResult(int rc,String[] p,int[] g){super.onRequestPermissionsResult(rc,p,g);if(rc==LEGACY_PERMISSION){if(checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION)==PackageManager.PERMISSION_GRANTED){legacyNext();}else{legacyQueue.clear();legacyBusy=false;message("Permission was declined. The original photos have not been deleted.");}return;}if(rc==PERMISSION){requesting=false;clearVisible();lastAccess=access();if(lastAccess>0){gallery(false);refresh();}else permissionPage();}}
+    @Override public void onRequestPermissionsResult(int rc,String[] p,int[] g){super.onRequestPermissionsResult(rc,p,g);if(rc==ONE_TAP_PERMISSION){showOneTapStatus();return;}if(rc==LEGACY_PERMISSION){if(checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION)==PackageManager.PERMISSION_GRANTED){legacyNext();}else{legacyQueue.clear();legacyBusy=false;message("Permission was declined. The original photos have not been deleted.");}return;}if(rc==PERMISSION){requesting=false;clearVisible();lastAccess=access();if(lastAccess>0){gallery(false);refresh();}else permissionPage();}}
     void refresh(){
         if(destroyed||access()==0||requesting)return;
         if(loading){refreshAgain=true;return;}
@@ -132,7 +132,27 @@ public final class MainActivity extends Activity {
     View navButton(int res,String label,boolean active,Runnable run){LinearLayout c=col();c.setGravity(Gravity.CENTER);ImageView i=new ImageView(this);i.setImageResource(res);i.setImageTintList(ColorStateList.valueOf(active?INK:MUTED));i.setScaleType(ImageView.ScaleType.CENTER_INSIDE);if(active)i.setBackground(rounded(GREY,18));c.addView(i,new LinearLayout.LayoutParams(dp(58),dp(30)));TextView t=text(label,12,active?INK:MUTED,active);t.setGravity(Gravity.CENTER);c.addView(t,new LinearLayout.LayoutParams(-1,-2));c.setContentDescription(label);c.setOnClickListener(v->run.run());return c;}
     void switchTab(String t){hideKeyboard();tab=t;trashMode=false;album="";albumName="";searching=false;query="";selected.clear();selecting=false;resetAnchor();gallery(false);}
     void menu(){String[] items=access()==1?new String[]{dense?"Standard grid":"Compact grid","Recently deleted","Select photos","Manage photo access","Refresh","About"}:new String[]{dense?"Standard grid":"Compact grid","Recently deleted","Select photos","Manage photo access","Refresh","About"};
-        new AlertDialog.Builder(this).setTitle("Gallery options").setItems(items,(d,idx)->{switch(idx){case 0:captureAnchor();dense=!dense;getPreferences(MODE_PRIVATE).edit().putBoolean("dense",dense).apply();gallery(true);break;case 1:trashMode=true;album="";query="";searching=false;selecting=false;selected.clear();resetAnchor();gallery(false);refresh();break;case 2:if(tab.equals("albums")&&album.isEmpty()&&query.isEmpty())switchTab("photos");selecting=true;captureAnchor();gallery(true);break;case 3:if(Build.VERSION.SDK_INT>=34)askPermission();else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));break;case 4:refresh();break;default:message("Gallery 0.1.4\nPhotos stay on your device. Favourites are saved in this app. On Android 10, Recently deleted stores verified originals privately for ten days. Uninstalling or clearing app data removes the bin. Android 11+ uses the system trash. Photo editing opens an installed editor. No videos or cloud-only photos in this version.");}}).show();}
+        if(Build.VERSION.SDK_INT==29){items=Arrays.copyOf(items,items.length+1);items[items.length-1]=oneTapReady()?"One-tap delete: enabled":"Enable one-tap deletion";}
+        new AlertDialog.Builder(this).setTitle("Gallery options").setItems(items,(d,idx)->{switch(idx){case 0:captureAnchor();dense=!dense;getPreferences(MODE_PRIVATE).edit().putBoolean("dense",dense).apply();gallery(true);break;case 1:trashMode=true;album="";query="";searching=false;selecting=false;selected.clear();resetAnchor();gallery(false);refresh();break;case 2:if(tab.equals("albums")&&album.isEmpty()&&query.isEmpty())switchTab("photos");selecting=true;captureAnchor();gallery(true);break;case 3:if(Build.VERSION.SDK_INT>=34)askPermission();else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));break;case 4:refresh();break;case 6:enableOneTap();break;default:message("Gallery 0.1.5\nPhotos stay on your device. Favourites are saved in this app. On Android 10, Recently deleted stores verified originals privately for ten days. Uninstalling or clearing app data removes the bin. Android 11+ uses the system trash. Photo editing opens an installed editor. No videos or cloud-only photos in this version.");}}).show();}
+    boolean oneTapReady(){
+        return Build.VERSION.SDK_INT==29&&Environment.isExternalStorageLegacy()
+                &&checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)==PackageManager.PERMISSION_GRANTED
+                &&checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)==PackageManager.PERMISSION_GRANTED
+                &&checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION)==PackageManager.PERMISSION_GRANTED;
+    }
+    void enableOneTap(){
+        if(Build.VERSION.SDK_INT!=29)return;
+        if(oneTapReady()){showOneTapStatus();return;}
+        new AlertDialog.Builder(this).setTitle("Enable one-tap deletion").setMessage("Android 10 can allow Gallery to read and write shared storage. This permission is broader than photo-only access. Gallery remains offline and changes only photos you select. The 10-day recovery bin stays active. Allow storage and photo metadata access once if Android offers them.").setNegativeButton("Cancel",null).setPositiveButton("Enable",(d,w)->{
+            ArrayList<String> needed=new ArrayList<>();
+            for(String perm:new String[]{Manifest.permission.READ_EXTERNAL_STORAGE,Manifest.permission.WRITE_EXTERNAL_STORAGE,Manifest.permission.ACCESS_MEDIA_LOCATION})if(checkSelfPermission(perm)!=PackageManager.PERMISSION_GRANTED)needed.add(perm);
+            if(needed.isEmpty())showOneTapStatus();else requestPermissions(needed.toArray(new String[0]),ONE_TAP_PERMISSION);
+        }).show();
+    }
+    void showOneTapStatus(){
+        if(oneTapReady())message("Storage permission granted. Tap Delete on a test screenshot; Android should allow Gallery to move it to the 10-day bin without a per-photo prompt.");
+        else message("This phone has not granted legacy shared-storage access. You can check Settings → Apps → Gallery → Permissions → Storage. If Android still does not allow it, the required system approval remains. Do not uninstall Gallery: that would clear the recovery bin.");
+    }
     boolean albumsMode(){return tab.equals("albums")&&album.isEmpty()&&!trashMode&&query.trim().isEmpty();}
     void updateRows(boolean keep){if(adapter==null)return;ZoneId z=ZoneId.systemDefault();LocalDate now=LocalDate.now(z);
         shown=GalleryLogic.filtered(trashMode?deleted:photos,album,!trashMode&&tab.equals("favourites"),favourites,query,z,now);

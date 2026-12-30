@@ -12,4 +12,8 @@ for scheme in ('content','file'):
 assert any(is_filter(f,'android.intent.action.MAIN','android.intent.category.APP_GALLERY') for f in activities['.MainActivity'].findall('intent-filter'))
 assert any(is_filter(f,'android.intent.action.VIEW','android.intent.category.DEFAULT','content','vnd.android.cursor.dir/image') for f in activities['.MainActivity'].findall('intent-filter'))
 assert not any(p.get(ns+'name')=='android.permission.INTERNET' for p in root.findall('uses-permission'))
-print('Gallery external image intent contract passed')
+write=[p for p in root.findall('uses-permission') if p.get(ns+'name')=='android.permission.WRITE_EXTERNAL_STORAGE']
+assert len(write)==1 and write[0].get(ns+'maxSdkVersion')=='29'
+assert root.find('application').get(ns+'requestLegacyExternalStorage')=='true'
+assert not any(p.get(ns+'name')=='android.permission.MANAGE_EXTERNAL_STORAGE' for p in root.findall('uses-permission'))
+print('Gallery external image intent and legacy permission contract passed')

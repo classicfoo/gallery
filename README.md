@@ -33,3 +33,11 @@ the private copy. Android may require a confirmation per image. Original
 photo metadata permission is requested to prevent EXIF redaction. Uninstall
 or clearing app data removes the private recovery copies. Android 11+
 continues to use the system-managed trash with its own retention period.
+
+0.1.5 removes redundant in-app delete confirmations and success notifications.
+On Android 10 only, the Gallery menu offers optional one-time legacy
+shared-storage write access. The newer Android permission model remains
+unchanged. The user approves the permission using Android's dialog; if the
+device does not grant legacy access, its per-file authorization is still
+required. No all-files special permission, target SDK downgrade, or root.
+The same verified ten-day recovery bin is used in either mode.
