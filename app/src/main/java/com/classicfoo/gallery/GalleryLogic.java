@@ -22,14 +22,29 @@ public final class GalleryLogic {
         for(Photo p:source) {
             if(!album.isEmpty()&&!album.equals(p.albumKey))continue;
             if(fav&&!favourites.contains(p.uri))continue;
+            if(q.isEmpty()){out.add(p);continue;}
             String hay=(p.name+" "+p.album+" "+p.path+" "+day(p,zone,now)).toLowerCase(Locale.ROOT);
-            if(q.isEmpty()||hay.contains(q))out.add(p);
+            if(hay.contains(q))out.add(p);
         }
         return out;
     }
+    // Keep pending items out of every gallery view without modifying the source list.
+    public static List<Photo> without(List<Photo> photos,Set<String> hidden){
+        if(hidden.isEmpty())return photos;
+        ArrayList<Photo> result=new ArrayList<>(Math.max(0,photos.size()-hidden.size()));
+        for(Photo photo:photos)if(!hidden.contains(photo.uri))result.add(photo);
+        return result;
+    }
     public static LinkedHashMap<String,List<Photo>> group(List<Photo> photos,boolean albums,ZoneId zone,LocalDate now) {
         LinkedHashMap<String,List<Photo>> out=new LinkedHashMap<>();
-        for(Photo p:photos)out.computeIfAbsent(albums?p.albumKey:day(p,zone,now),k->new ArrayList<>()).add(p);
+        Map<LocalDate,String> labels=new HashMap<>();
+        for(Photo p:photos){
+            String label;
+            if(albums)label=p.albumKey;
+            else if(p.date<=0)label="Unknown date";
+            else{LocalDate date=Instant.ofEpochMilli(p.date).atZone(zone).toLocalDate();label=labels.computeIfAbsent(date,key->day(p,zone,now));}
+            out.computeIfAbsent(label,k->new ArrayList<>()).add(p);
+        }
         return out;
     }
     // Preserve the current photo if it survives; otherwise prefer the next

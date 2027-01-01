@@ -66,11 +66,12 @@ jobs:
       - name: Verify gallery grouping, filtering and zoom geometry
         run: |
           mkdir -p "$RUNNER_TEMP/gallery-tests"
-          javac -d "$RUNNER_TEMP/gallery-tests" app/src/main/java/com/classicfoo/gallery/GalleryLogic.java app/src/main/java/com/classicfoo/gallery/TrashRules.java tests/GalleryLogicTest.java tests/TrashRulesTest.java app/src/main/java/com/classicfoo/gallery/CameraTrashGuard.java tests/CameraTrashGuardTest.java app/src/main/java/com/classicfoo/gallery/ZoomGeometry.java tests/ZoomGeometryTest.java
+          javac -d "$RUNNER_TEMP/gallery-tests" app/src/main/java/com/classicfoo/gallery/GalleryLogic.java app/src/main/java/com/classicfoo/gallery/TrashRules.java tests/GalleryLogicTest.java tests/TrashRulesTest.java app/src/main/java/com/classicfoo/gallery/CameraTrashGuard.java tests/CameraTrashGuardTest.java app/src/main/java/com/classicfoo/gallery/ZoomGeometry.java tests/ZoomGeometryTest.java app/src/main/java/com/classicfoo/gallery/SelectionRange.java tests/SelectionRangeTest.java
           java -cp "$RUNNER_TEMP/gallery-tests" com.classicfoo.gallery.GalleryLogicTest
           java -cp "$RUNNER_TEMP/gallery-tests" com.classicfoo.gallery.TrashRulesTest
           java -cp "$RUNNER_TEMP/gallery-tests" com.classicfoo.gallery.CameraTrashGuardTest
           java -cp "$RUNNER_TEMP/gallery-tests" com.classicfoo.gallery.ZoomGeometryTest
+          java -cp "$RUNNER_TEMP/gallery-tests" com.classicfoo.gallery.SelectionRangeTest
           python3 tests/check_manifest.py
 
       - name: Build debug APK
