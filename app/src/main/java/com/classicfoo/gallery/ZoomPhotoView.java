@@ -1,6 +1,8 @@
 package com.classicfoo.gallery;
 
 import android.content.Context;
+import android.animation.ValueAnimator;
+import android.view.animation.DecelerateInterpolator;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
@@ -20,6 +22,9 @@ class ZoomPhotoView extends View {
     private final Matrix imageMatrix=new Matrix();
     private final Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);
     private Bitmap bitmap;
+    private ValueAnimator arrival;
+    private float arrivalOffset;
+    private int arrivalAlpha=255;
     private final ScaleGestureDetector pinch;
     private final GestureDetector doubleTap;
     private float downX,downY,lastX,lastY,focusX,focusY;
@@ -63,6 +68,25 @@ class ZoomPhotoView extends View {
 
     boolean hasImage(){return bitmap!=null;}
 
+    void animateArrival(int motion){
+        if(motion==GalleryMotion.NONE||!GalleryMotion.enabled()||activePointer!=-1)return;
+        cancelArrival();
+        float travel=motion==GalleryMotion.NEXT||motion==GalleryMotion.PREVIOUS?
+                (motion==GalleryMotion.NEXT?1:-1)*Math.min(getResources().getDisplayMetrics().widthPixels*.24f,96*getResources().getDisplayMetrics().density):
+                motion==GalleryMotion.DELETE?18*getResources().getDisplayMetrics().density:0f;
+        arrival=ValueAnimator.ofFloat(0f,1f);arrival.setDuration(GalleryMotion.DURATION);
+        arrival.setInterpolator(new DecelerateInterpolator());
+        arrival.addUpdateListener(a->{float progress=(Float)a.getAnimatedValue();arrivalOffset=travel*(1f-progress);arrivalAlpha=Math.round(180+75*progress);postInvalidateOnAnimation();});
+        arrival.start();
+    }
+
+    private void cancelArrival(){
+        if(arrival!=null){arrival.cancel();arrival=null;}
+        arrivalOffset=0;arrivalAlpha=255;postInvalidateOnAnimation();
+    }
+
+    @Override protected void onDetachedFromWindow(){cancelArrival();super.onDetachedFromWindow();}
+
     void upgradeImageBitmap(Bitmap b){
         if(bitmap==null||!PreviewPolicy.sameAspect(bitmap.getWidth(),bitmap.getHeight(),b.getWidth(),b.getHeight())){
             setImageBitmap(b);return;
@@ -91,13 +115,15 @@ class ZoomPhotoView extends View {
 
     @Override protected void onDraw(Canvas canvas){
         super.onDraw(canvas);
-        if(bitmap!=null && geometry.isReady())canvas.drawBitmap(bitmap,imageMatrix,paint);
+        if(bitmap!=null && geometry.isReady()){
+            canvas.save();canvas.translate(arrivalOffset,0);paint.setAlpha(arrivalAlpha);canvas.drawBitmap(bitmap,imageMatrix,paint);canvas.restore();
+        }
     }
 
     @Override public boolean onTouchEvent(MotionEvent e){
         int action=e.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
-            multi=false;doubleTapped=false;
+            cancelArrival();multi=false;doubleTapped=false;
             activePointer=e.getPointerId(0);
             downX=lastX=e.getX();downY=lastY=e.getY();
         }else if(action==MotionEvent.ACTION_POINTER_DOWN){

@@ -45,3 +45,10 @@ The same verified ten-day recovery bin is used in either mode.
 0.1.12 uses a fixed-touch-coordinate photo viewport, focal-point anchored
 pinch zoom, GPU-friendly bitmap rendering and frame-synchronised drawing.
 Double-tap and fit-scale swipe navigation are retained.
+
+0.1.15 adopts the C Fast motion prototype: 120 ms native photo arrival,
+tab and selection feedback, ripple controls and immediate grid reflow on
+deletion. The viewer chrome stays in place across photo changes. Animation
+never delays the trash queue, image decode or touch gestures; touching a
+photo cancels its arrival animation. System animation-off settings are
+respected. Existing preview caching and fixed-coordinate zoom are retained.
