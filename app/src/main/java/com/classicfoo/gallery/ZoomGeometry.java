@@ -13,6 +13,12 @@ final class ZoomGeometry {
         zoom=MIN_ZOOM; tx=ty=0;
     }
 
+    /** Higher-resolution copy of the same uncropped frame: retain the current viewport. */
+    void replaceImage(float width,float height){
+        if(!isReady()||width<=0||height<=0){setViewport(vw,vh,width,height);return;}
+        iw=width;ih=height;fit=Math.min(vw/iw,vh/ih);clamp();
+    }
+
     float zoom(){return zoom;}
     boolean isFit(){return zoom==MIN_ZOOM;}
     boolean isReady(){return fit>0;}

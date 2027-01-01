@@ -61,6 +61,17 @@ class ZoomPhotoView extends View {
         resetGeometry(getWidth(),getHeight());
     }
 
+    boolean hasImage(){return bitmap!=null;}
+
+    void upgradeImageBitmap(Bitmap b){
+        if(bitmap==null||!PreviewPolicy.sameAspect(bitmap.getWidth(),bitmap.getHeight(),b.getWidth(),b.getHeight())){
+            setImageBitmap(b);return;
+        }
+        bitmap=b;
+        geometry.replaceImage(b.getWidth(),b.getHeight());
+        applyTransform();
+    }
+
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){
         super.onSizeChanged(w,h,oldw,oldh);
         resetGeometry(w,h);

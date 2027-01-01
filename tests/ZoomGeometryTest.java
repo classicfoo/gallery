@@ -39,6 +39,21 @@ public final class ZoomGeometryTest {
         g.scaleBy(4,500,300,500,300);
         g.pan(900,500);
         equal(g.left(),300,"letterboxed x cannot pan");
+        // A sharper bitmap arriving mid-zoom should keep the same on-screen transform.
+        g.setViewport(1000,800,320,240);
+        g.scaleBy(2.5f,400,300,400,300);
+        g.pan(-110,60);
+        float left=g.left(),top=g.top(),zoom=g.zoom();
+        g.replaceImage(2560,1920);
+        equal(g.left(),left,"preview upgrade keeps horizontal framing");
+        equal(g.top(),top,"preview upgrade keeps vertical framing");
+        equal(g.zoom(),zoom,"preview upgrade retains zoom");
+        equal(g.scale()*2560,2500,"preview upgrade retains displayed width");
+        check(PreviewPolicy.sameAspect(4000,3000,320,240),"matching preview accepted");
+        check(PreviewPolicy.sameAspect(4000,3000,511,384),"rounding accepted");
+        check(!PreviewPolicy.sameAspect(4000,3000,320,320),"cropped square rejected");
+        check(!PreviewPolicy.sameAspect(4000,3000,240,320),"rotated preview rejected");
+        check(!PreviewPolicy.sameAspect(0,0,320,240),"unknown source aspect rejected");
         g.setViewport(1000,600,0,0);
         check(!g.isReady(),"no image yet");
         g.scaleBy(3,500,300,500,300);
